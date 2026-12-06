@@ -13,7 +13,8 @@ your machine.
 **M4 — Limiter, offline, and accessibility.** A lookahead true-peak limiter guards the
 master output at −0.3 dBTP, the app installs as a PWA and reloads with no network, and the
 whole workbench is operable from the keyboard. Lighthouse accessibility is 100 on the
-production build.
+production build, and the UI, keyboard editing, and offline reload pass in Chromium, Firefox,
+and WebKit.
 
 **M3 — Measurement-driven design.** Load a headphone measurement, overlay a built-in or
 custom target, and auto-fit a correction curve in one click. Ten bands in an `AudioWorklet`,
@@ -40,6 +41,34 @@ npm run typecheck  # types only
 The production build registers a service worker on first load, so it keeps working after a
 reload with the network off. Serve it from a real origin (not `file://`) for the service
 worker and install prompt to be available.
+
+## Cross-browser check
+
+`scripts/cross-browser.mjs` loads the production build in Chromium, Firefox, and WebKit and
+checks what unit tests cannot: that the UI renders on each engine, that canvas keyboard
+editing works, that the service worker serves the app with the network off, and that the
+`AudioWorklet` cascade and limiter actually render audio. Playwright is not a dependency;
+install it on demand:
+
+```bash
+npm i --no-save playwright
+npx playwright install webkit firefox
+npm run build
+npm run preview -- --port 4175 --strictPort   # separate terminal
+node scripts/cross-browser.mjs
+```
+
+Latest pass:
+
+| Engine | UI + a11y | Keyboard | Offline reload | Worklet render |
+|---|---|---|---|---|
+| Chromium 158 | pass | pass | pass | pass — 6 dB boost, peak −0.39 dBFS |
+| Firefox 159 (Gecko) | pass | pass | pass | pass — 6 dB boost, peak −0.39 dBFS |
+| WebKit 27.2 (Safari engine) | pass | pass | pass | not reachable in this build |
+
+Playwright's Windows WebKit build ships without Web Audio, so audio could not be driven
+there. That is also why Timbre now checks for `AudioContext` at startup: without it the app
+boots with playback disabled instead of failing to render.
 
 ## What works today
 
@@ -155,8 +184,11 @@ interpolating coefficients directly.
   smoothed to that resolution (measured error stays under 0.1 dB).
 - The limiter adds 5 ms of latency to every path. That is inaudible for EQ preview but is
   worth knowing if you route the output into a recording.
-- Cross-browser verification so far is Chromium-only (Chrome and Edge). Firefox and Safari
-  have not been through the manual pass yet.
+- Cross-browser coverage is Chromium, Firefox, and WebKit for UI, keyboard, service worker,
+  and offline reload. Audio could not be exercised in Playwright's Windows WebKit build
+  because it ships without Web Audio, so a manual Safari-on-macOS pass is still worth doing.
+- If a browser exposes no `AudioContext`, playback is disabled and the app says so; curve
+  design and export still work.
 - `ParametricEQ.txt` carries the enabled bands only. JSON is the lossless format for
   disabled bands, per-channel routing, shelf slopes, and the measurement/target context.
 - Desktop-first. Mobile works but the layout is tighter.

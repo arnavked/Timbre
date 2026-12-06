@@ -5,6 +5,31 @@ import { biquad } from './dsp';
 
 export type TestSignal = 'pink' | 'sweep';
 
+/** Shown when the browser cannot preview audio; design and export still work. */
+export const NEEDS_WEB_AUDIO =
+  'This browser has no Web Audio, so live preview is off — you can still design and export a curve.';
+
+/** The part of the engine the UI needs, so a silent stand-in can hold its place. */
+export interface EqEngine {
+  /** False when the browser has no `AudioContext`; preview is unavailable then. */
+  readonly supported: boolean;
+  readonly sampleRate: number;
+  readonly playing: boolean;
+  readonly isBypassed: boolean;
+  readonly gainReduction: number;
+  init(): Promise<void>;
+  resume(): Promise<void>;
+  loadFile(file: File): void;
+  play(): Promise<void>;
+  pause(): void;
+  playTest(kind: TestSignal): Promise<void>;
+  setBands(bands: Band[]): void;
+  setPreamp(db: number): void;
+  setBypass(on: boolean): void;
+  updateGainMatch(): void;
+  readPeak(): number;
+}
+
 const RAMP_MS = 25;
 const TRIM_MIN = 0.178; // -15 dB
 const TRIM_MAX = 5.623; // +15 dB
@@ -36,7 +61,8 @@ function rms(analyser: AnalyserNode, buffer: Float32Array<ArrayBuffer>): number 
  * path, and its 5 ms lookahead delay applies equally to each. The peak meter
  * reads the post-limiter signal, which is what actually reaches the device.
  */
-export class AudioEngine {
+export class AudioEngine implements EqEngine {
+  readonly supported = true;
   readonly ctx: AudioContext;
 
   private readonly input: GainNode;
@@ -422,4 +448,42 @@ export class AudioEngine {
 
     return buffer;
   }
+}
+
+/**
+ * Stands in for the engine when the browser has no Web Audio. The graph, band
+ * editing, and export are pure math, so they keep working; only preview is
+ * refused. Without this the whole app would fail to boot, because the audio
+ * graph is built at module load.
+ */
+class SilentEqEngine implements EqEngine {
+  readonly supported = false;
+  readonly sampleRate = 48000;
+  readonly playing = false;
+  readonly isBypassed = false;
+  readonly gainReduction = 0;
+
+  async init(): Promise<void> {}
+  async resume(): Promise<void> {}
+  loadFile(_file: File): void {}
+  pause(): void {}
+  setBands(_bands: Band[]): void {}
+  setPreamp(_db: number): void {}
+  setBypass(_on: boolean): void {}
+  updateGainMatch(): void {}
+  readPeak(): number {
+    return 0;
+  }
+
+  async play(): Promise<void> {
+    throw new Error(NEEDS_WEB_AUDIO);
+  }
+
+  async playTest(_kind: TestSignal): Promise<void> {
+    throw new Error(NEEDS_WEB_AUDIO);
+  }
+}
+
+export function createEqEngine(): EqEngine {
+  return typeof globalThis.AudioContext === 'function' ? new AudioEngine() : new SilentEqEngine();
 }

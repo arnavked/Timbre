@@ -1,7 +1,7 @@
 import './style.css';
 
 import { autoPreampDb, biquad, combinedResponseDb, logSpace, magnitudeDb } from './audio/dsp';
-import { AudioEngine, type TestSignal } from './audio/engine';
+import { createEqEngine, NEEDS_WEB_AUDIO, type EqEngine, type TestSignal } from './audio/engine';
 import { fitBands, type FitResult } from './audio/fit';
 import { exportParametricEq, parseParametricEq } from './formats/parametric';
 import { exportProfilesJson, parseProfilesJson } from './formats/profileJson';
@@ -91,7 +91,7 @@ const paneProfile = must<HTMLElement>('#pane-profile');
 const profilePanelEl = must<HTMLElement>('#profile-panel');
 const measurePanelEl = must<HTMLElement>('#measure-panel');
 
-const engine = new AudioEngine();
+const engine: EqEngine = createEqEngine();
 
 const DEFAULT_TARGET_ID = 'harman-oe-2018';
 
@@ -960,6 +960,11 @@ function updateTransport(): void {
 }
 
 async function togglePlay(): Promise<void> {
+  if (!engine.supported) {
+    setStatus(NEEDS_WEB_AUDIO);
+    return;
+  }
+
   if (engine.playing) {
     engine.pause();
     setStatus('Paused.');
@@ -988,6 +993,11 @@ async function togglePlay(): Promise<void> {
 }
 
 async function handleFile(file: File, autoplay: boolean): Promise<void> {
+  if (!engine.supported) {
+    setStatus(NEEDS_WEB_AUDIO);
+    return;
+  }
+
   engine.loadFile(file);
   source = { kind: 'file' };
   currentLabel = file.name;
@@ -1007,6 +1017,11 @@ async function handleFile(file: File, autoplay: boolean): Promise<void> {
 }
 
 async function playTest(signal: TestSignal): Promise<void> {
+  if (!engine.supported) {
+    setStatus(NEEDS_WEB_AUDIO);
+    return;
+  }
+
   source = { kind: 'test', signal };
   currentLabel = signal === 'pink' ? 'pink noise' : '20 Hz – 20 kHz sweep';
   hintEl.classList.add('hidden');
@@ -1210,24 +1225,34 @@ window.addEventListener('keydown', (event) => {
 
 // ------------------------------------------------------------------- boot
 
-rateEl.textContent = `${(engine.sampleRate / 1000).toFixed(1)} kHz`;
+rateEl.textContent = engine.supported ? `${(engine.sampleRate / 1000).toFixed(1)} kHz` : 'no audio';
 graph.setSampleRate(engine.sampleRate);
 applyBands();
 updateHistoryButtons();
 refreshPanel();
 void refreshProfiles();
 
-engine
-  .init()
-  .then(() => {
-    applyBands();
-    setStatus('Ready — load a file or try pink noise.');
-  })
-  .catch((error: unknown) => {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error(error);
-    setStatus(`Audio engine failed to start: ${message}`);
-  });
+if (!engine.supported) {
+  // Web Audio is missing (some embedded/headless builds). The app still designs
+  // and exports curves, so boot normally and only turn playback off.
+  for (const button of [playBtn, pinkBtn, sweepBtn]) {
+    button.disabled = true;
+    button.title = NEEDS_WEB_AUDIO;
+  }
+  setStatus(NEEDS_WEB_AUDIO);
+} else {
+  engine
+    .init()
+    .then(() => {
+      applyBands();
+      setStatus('Ready — load a file or try pink noise.');
+    })
+    .catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(error);
+      setStatus(`Audio engine failed to start: ${message}`);
+    });
+}
 
 let lastMatch = 0;
 let lastLimiter = '';
