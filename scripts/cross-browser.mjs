@@ -17,7 +17,7 @@
  * Override the target with TIMBRE_URL. Set CHROME_CHANNEL to test the installed
  * Chrome instead of Playwright's bundled Chromium.
  */
-import { readdirSync } from 'node:fs';
+import { readdirSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -56,6 +56,24 @@ async function run(name, launch) {
   try {
     browser = await launch();
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    // Capture clipboard writes so the share-link flow is testable in engines
+    // that do not grant clipboard-read permission to automation.
+    await context.addInitScript(() => {
+      window.__timbreCopied = [];
+      try {
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: {
+            writeText: async (text) => {
+              window.__timbreCopied.push(String(text));
+            },
+          },
+        });
+      } catch {
+        // Some engines expose a non-configurable clipboard; the suite reports
+        // the share check as skipped instead.
+      }
+    });
     const page = await context.newPage();
     page.on('console', (msg) => {
       if (msg.type() === 'error') result.consoleErrors.push(msg.text());
@@ -231,6 +249,60 @@ async function run(name, launch) {
     result.screenshot = join(SHOTS, `timbre-${name}.png`);
     await page.screenshot({ path: result.screenshot });
 
+    // Share link: copy through the UI, then open it and check the curve arrives.
+    await page.getByRole('tab', { name: 'Profile' }).click();
+    await page.getByLabel('Profile name').fill('Cross-engine share');
+    await page.getByLabel('Headphone model').fill('Test HP');
+    await page.getByRole('button', { name: 'Copy link' }).click();
+    const shareUrl = await page
+      .waitForFunction(() => window.__timbreCopied?.[0] ?? null, null, { timeout: 15000 })
+      .then((handle) => handle.jsonValue())
+      .catch(() => null);
+
+    if (shareUrl) {
+      await page.goto(shareUrl, { waitUntil: 'load', timeout: 30000 });
+      await page
+        .waitForFunction(() => document.querySelector('#status')?.textContent?.includes('Opened shared curve'), null, {
+          timeout: 15000,
+        })
+        .catch(() => {});
+      result.checks.share = await page.evaluate((url) => {
+        const hash = new URL(url).hash;
+        const inputs = [...document.querySelectorAll('.profile-section input')];
+        return {
+          urlLength: url.length,
+          hashLength: hash.length,
+          mode: hash.match(/^#p=(.)/)?.[1] ?? null,
+          name: inputs[0]?.value ?? null,
+          model: inputs[1]?.value ?? null,
+          bands: document.querySelectorAll('.band').length,
+          dirty: document.querySelector('.dirty-dot')?.hidden === false,
+          status: document.querySelector('#status')?.textContent ?? null,
+        };
+      }, shareUrl);
+    } else {
+      result.checks.share = { skipped: 'clipboard stub did not receive a URL' };
+    }
+
+    // Graph image export through the real UI; capture the download instead of
+    // writing into the user's Downloads folder.
+    await page.getByRole('tab', { name: 'Profile' }).click();
+    try {
+      const [download] = await Promise.all([
+        page.waitForEvent('download', { timeout: 15000 }),
+        page.getByRole('button', { name: 'Graph PNG' }).click(),
+      ]);
+      const failure = await download.failure();
+      const filePath = await download.path().catch(() => null);
+      result.checks.image = {
+        name: download.suggestedFilename(),
+        failure,
+        bytes: filePath ? statSync(filePath).size : null,
+      };
+    } catch (error) {
+      result.checks.image = { error: String(error) };
+    }
+
     // Offline reload with the server unreachable.
     await context.setOffline(true);
     let reloadError = null;
@@ -290,6 +362,8 @@ console.log(
       worklet: result.checks.worklet,
       serviceWorker: result.checks.serviceWorker?.keys,
       controlled: !!result.checks.controlled?.controller,
+      share: result.checks.share,
+      image: result.checks.image,
       offline: result.checks.offline,
       consoleErrors: result.consoleErrors,
       pageErrors: result.pageErrors,

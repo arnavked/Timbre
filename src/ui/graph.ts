@@ -42,6 +42,13 @@ export interface GraphOverlay {
   residual: OverlayCurve | null;
 }
 
+export interface GraphImageOptions {
+  /** Leave the background transparent instead of painting the dark gradient. */
+  transparent?: boolean;
+  /** Pixel multiplier for the exported bitmap. Defaults to 2 for a crisp share. */
+  scale?: number;
+}
+
 export interface GraphCallbacks {
   onChange(id: number, patch: BandPatch): void;
   onSelect(id: number | null): void;
@@ -161,18 +168,66 @@ export class EQGraph {
   }
 
   draw(): void {
-    const g = this.g;
     if (this.width === 0 || this.height === 0) return;
+    this.paint(this.g, { background: false, interactive: true });
+  }
 
+  /**
+   * Render the graph to an offscreen canvas and return a PNG data URL.
+   *
+   * Sharing a picture is often easier than explaining a curve, so the export
+   * mirrors what is on screen — grid, overlays, bands, combined response — at
+   * 2× for retina displays, optionally without the dark background so it can
+   * sit on a slide of any colour.
+   */
+  toPng(options: GraphImageOptions = {}): string {
+    if (this.width === 0 || this.height === 0) {
+      throw new Error('The graph has not been laid out yet.');
+    }
+
+    const scale = Math.min(4, Math.max(1, options.scale ?? 2));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(this.width * scale));
+    canvas.height = Math.max(1, Math.round(this.height * scale));
+
+    const g = canvas.getContext('2d');
+    if (!g) throw new Error('Canvas 2D context unavailable');
+
+    g.setTransform(scale, 0, 0, scale, 0, 0);
+    this.paint(g, { background: !options.transparent, interactive: false });
+    return canvas.toDataURL('image/png');
+  }
+
+  private paint(
+    g: CanvasRenderingContext2D,
+    options: { background: boolean; interactive: boolean },
+  ): void {
     g.clearRect(0, 0, this.width, this.height);
+
+    if (options.background) {
+      const gradient = g.createRadialGradient(
+        this.width / 2,
+        0,
+        0,
+        this.width / 2,
+        0,
+        Math.max(this.width, this.height) * 1.2,
+      );
+      gradient.addColorStop(0, '#14171c');
+      gradient.addColorStop(0.7, '#0d0f12');
+      gradient.addColorStop(1, '#0d0f12');
+      g.fillStyle = gradient;
+      g.fillRect(0, 0, this.width, this.height);
+    }
+
     this.drawGrid(g);
     this.drawResidual(g);
     this.drawOverlayCurves(g);
     this.drawBandCurves(g);
     this.drawCombined(g);
-    this.drawHandles(g);
+    this.drawHandles(g, options.interactive);
     this.drawLegend(g);
-    this.drawDragLabel(g);
+    if (options.interactive) this.drawDragLabel(g);
   }
 
   private drawGrid(g: CanvasRenderingContext2D): void {
@@ -422,12 +477,12 @@ export class EQGraph {
     g.shadowBlur = 0;
   }
 
-  private drawHandles(g: CanvasRenderingContext2D): void {
+  private drawHandles(g: CanvasRenderingContext2D, interactive: boolean): void {
     for (const band of this.bands) {
       const color = BAND_COLORS[band.id % BAND_COLORS.length];
       const { x, y } = this.handlePoint(band);
-      const isSelected = this.selectedId === band.id;
-      const isHovered = this.hoverId === band.id;
+      const isSelected = interactive && this.selectedId === band.id;
+      const isHovered = interactive && this.hoverId === band.id;
       const radius = isSelected ? 7 : 5.5;
 
       g.beginPath();

@@ -10,11 +10,16 @@ your machine.
 
 ## Status
 
+**M5 — Share without a server.** Copy a link that carries the whole curve in its URL
+fragment, open it on another machine, and export the response graph as a PNG — with or
+without the dark background. A 10-band link is about 240 characters, well under the 2 KB
+budget, and the fragment never reaches a server.
+
 **M4 — Limiter, offline, and accessibility.** A lookahead true-peak limiter guards the
 master output at −0.3 dBTP, the app installs as a PWA and reloads with no network, and the
 whole workbench is operable from the keyboard. Lighthouse accessibility is 100 on the
-production build, and the UI, keyboard editing, and offline reload pass in Chromium, Firefox,
-and WebKit.
+production build, and the UI, keyboard editing, offline reload, share links, and image
+export pass in Chromium, Firefox, and WebKit.
 
 **M3 — Measurement-driven design.** Load a headphone measurement, overlay a built-in or
 custom target, and auto-fit a correction curve in one click. Ten bands in an `AudioWorklet`,
@@ -46,9 +51,10 @@ worker and install prompt to be available.
 
 `scripts/cross-browser.mjs` loads the production build in Chromium, Firefox, and WebKit and
 checks what unit tests cannot: that the UI renders on each engine, that canvas keyboard
-editing works, that the service worker serves the app with the network off, and that the
-`AudioWorklet` cascade and limiter actually render audio. Playwright is not a dependency;
-install it on demand:
+editing works, that the service worker serves the app with the network off, that the share
+link round-trips a curve, that the graph downloads as a PNG, and that the `AudioWorklet`
+cascade and limiter actually render audio. Playwright is not a dependency; install it on
+demand:
 
 ```bash
 npm i --no-save playwright
@@ -60,11 +66,11 @@ node scripts/cross-browser.mjs
 
 Latest pass:
 
-| Engine | UI + a11y | Keyboard | Offline reload | Worklet render |
-|---|---|---|---|---|
-| Chromium 158 | pass | pass | pass | pass — 6 dB boost, peak −0.39 dBFS |
-| Firefox 159 (Gecko) | pass | pass | pass | pass — 6 dB boost, peak −0.39 dBFS |
-| WebKit 27.2 (Safari engine) | pass | pass | pass | not reachable in this build |
+| Engine | UI + a11y | Keyboard | Share link | Graph PNG | Offline reload | Worklet render |
+|---|---|---|---|---|---|---|
+| Chromium 158 | pass | pass | pass — 236 chars | pass — 1.2 MB | pass | pass — 6 dB boost, peak −0.39 dBFS |
+| Firefox 159 (Gecko) | pass | pass | pass — 237 chars | pass — 209 KB | pass | pass — 6 dB boost, peak −0.39 dBFS |
+| WebKit 27.2 (Safari engine) | pass | pass | pass — 237 chars | pass — 144 KB | pass | not reachable in this build |
 
 Playwright's Windows WebKit build ships without Web Audio, so audio could not be driven
 there. That is also why Timbre now checks for `AudioContext` at startup: without it the app
@@ -101,6 +107,9 @@ boots with playback disabled instead of failing to render.
 - Import AutoEQ / Equalizer APO / Peace / Wavelet `ParametricEQ.txt`
 - Export `ParametricEQ.txt`, back up the whole library as lossless JSON, or copy the
   text profile to the clipboard
+- Copy a share link that carries the curve in the URL fragment (about 240 characters for
+  10 bands), and open one straight into the editor — no upload, no account
+- Export the response graph as a 2× PNG, with an optional transparent background
 - Imported preamp is honoured when it asks for extra headroom
 - Warns, without blocking, when a loaded profile was tuned for a different connection,
   codec, or ANC state than the one currently set
@@ -137,6 +146,7 @@ src/
   formats/
     parametric.ts      ParametricEQ.txt parse + export
     profileJson.ts     lossless profile JSON
+    shareLink.ts       compressed URL-fragment profile links
   storage/
     profiles.ts        IndexedDB profile store
   model/
@@ -191,6 +201,9 @@ interpolating coefficients directly.
   design and export still work.
 - `ParametricEQ.txt` carries the enabled bands only. JSON is the lossless format for
   disabled bands, per-channel routing, shelf slopes, and the measurement/target context.
+- Share links carry the curve, device key, preamp, selected built-in target, and target
+  shaping. They do not carry a measurement or a custom target CSV — those would blow the
+  2 KB budget — so the recipient sees the curve without the overlays that produced it.
 - Desktop-first. Mobile works but the layout is tighter.
 
 ## Roadmap
@@ -202,5 +215,6 @@ interpolating coefficients directly.
 | M2 | Profiles, `ParametricEQ.txt` import/export, JSON, device keys ✅ |
 | M3 | Measurement CSV overlay, target curves, auto-fit solver ✅ |
 | M4 | Lookahead limiter, PWA/offline, accessibility pass ✅ |
+| M5 | URL-fragment share links, graph PNG export ✅ |
 
 See [`PRD.md`](./PRD.md) for the full requirements.

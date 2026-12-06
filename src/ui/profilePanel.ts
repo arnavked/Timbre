@@ -28,6 +28,8 @@ export interface ProfilePanelCallbacks {
   onExportText(): void;
   onExportJson(): void;
   onCopy(): void;
+  onShare(): void;
+  onExportImage(transparent: boolean): void;
 }
 
 function element<K extends keyof HTMLElementTagNameMap>(
@@ -49,6 +51,7 @@ export class ProfilePanel {
   private readonly codecInput: HTMLInputElement;
   private readonly connectionSelect: HTMLSelectElement;
   private readonly ancSelect: HTMLSelectElement;
+  private readonly transparentInput: HTMLInputElement;
 
   private readonly saveBtn: HTMLButtonElement;
   private readonly deleteBtn: HTMLButtonElement;
@@ -181,7 +184,32 @@ export class ProfilePanel {
       ),
     );
 
-    container.append(this.notice, identity, library, io);
+    // --- share --------------------------------------------------------------
+    const share = element('section', 'profile-section');
+    share.append(element('h3', undefined, 'Share'));
+
+    const shareRow = element('div', 'io-row');
+    const shareBtn = this.button('Copy link');
+    const imageBtn = this.button('Graph PNG');
+    shareBtn.title = 'Copy a link with the whole curve in the URL fragment';
+    imageBtn.title = 'Export the response graph as a PNG image';
+
+    this.transparentInput = element('input');
+    this.transparentInput.type = 'checkbox';
+    const transparentLabel = element('label', 'check');
+    transparentLabel.append(this.transparentInput, ' Transparent background');
+
+    shareRow.append(shareBtn, imageBtn, transparentLabel);
+    share.append(
+      shareRow,
+      element(
+        'p',
+        'note inline',
+        'The link carries the curve in its #fragment — no account, no upload. Graph PNG exports the current view.',
+      ),
+    );
+
+    container.append(this.notice, identity, library, io, share);
 
     // --- wiring -------------------------------------------------------------
     this.nameInput.addEventListener('input', () => this.cb.onMeta({ name: this.nameInput.value }));
@@ -204,6 +232,8 @@ export class ProfilePanel {
     exportTextBtn.addEventListener('click', () => this.cb.onExportText());
     exportJsonBtn.addEventListener('click', () => this.cb.onExportJson());
     copyBtn.addEventListener('click', () => this.cb.onCopy());
+    shareBtn.addEventListener('click', () => this.cb.onShare());
+    imageBtn.addEventListener('click', () => this.cb.onExportImage(this.transparentInput.checked));
 
     fileInput.addEventListener('change', () => {
       const file = fileInput.files?.[0];

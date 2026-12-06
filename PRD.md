@@ -545,6 +545,7 @@ Full fidelity, including `slope`, `channel`, `device`, and target/measurement re
 | **M2 — Profiles** | Weeks 4–5 | IndexedDB, profile CRUD, `ParametricEQ.txt` import/export, APO export | Round-trip import → export is lossless |
 | **M3 — Intelligence** | Weeks 6–7 | Measurement CSV, targets, solver, residual display | Solver < 300 ms, RMS error < 1.5 dB on 5 test headphones |
 | **M4 — Ship** | Week 8 | Limiter, per-channel, PWA, a11y pass, docs | Lighthouse a11y ≥ 95; offline works; 3 browsers verified |
+| **M5 — Share** | Week 9 | URL-hash profile links, graph PNG export | 10-band link < 2 KB; link opens the curve; transparent PNG |
 
 ---
 
@@ -556,7 +557,7 @@ Full fidelity, including `slope`, `channel`, `device`, and target/measurement re
 | Q2 | Bundle demo audio, or synthesize a test tone? (licensing) | — | M0 |
 | Q3 | Ship our own Harman target data, or link to AutoEQ's? (licensing/accuracy) | — | M3 |
 | Q4 | Should the solver be fully automatic or always show a confirm step? | — | M3 |
-| Q5 | Do we need a static profile-sharing index at launch, or is URL-hash enough? | — | M4 |
+| Q5 | Do we need a static profile-sharing index at launch, or is URL-hash enough? | — | Resolved in M5 — URL-hash shipped; index deferred |
 | Q6 | Is a WebGL renderer needed for the graph at 10 bands? (probably not) | — | M1 |
 
 ---

@@ -5,6 +5,7 @@ import { createEqEngine, NEEDS_WEB_AUDIO, type EqEngine, type TestSignal } from 
 import { fitBands, type FitResult } from './audio/fit';
 import { exportParametricEq, parseParametricEq } from './formats/parametric';
 import { exportProfilesJson, parseProfilesJson } from './formats/profileJson';
+import { decodeShare, readShareHash, shareUrl } from './formats/shareLink';
 import {
   BAND_COUNT,
   FREQ_MAX,
@@ -807,6 +808,97 @@ async function copyText(): Promise<void> {
   }
 }
 
+/** The fragment we last opened, so re-setting the hash does not reload a curve. */
+let lastSharePayload: string | null = null;
+
+async function copyShareLink(): Promise<void> {
+  let url: string;
+  try {
+    url = await shareUrl(buildProfile());
+  } catch (error) {
+    setStatus(`Could not build a share link: ${messageOf(error)}`);
+    return;
+  }
+
+  const size = `${url.length.toLocaleString()} characters`;
+  const overBudget = url.length >= 2048 ? ' — over the 2 KB goal' : '';
+
+  try {
+    await navigator.clipboard.writeText(url);
+    setStatus(`Copied share link (${size}${overBudget}).`);
+  } catch {
+    // Clipboard access can be denied, but the fragment is still useful: put it
+    // in the address bar so it can be copied from there. Mark it as already
+    // opened so the hashchange listener does not reload the curve over itself.
+    const hash = new URL(url).hash;
+    lastSharePayload = readShareHash(hash);
+    location.hash = hash;
+    setStatus(`Clipboard blocked — copy the link from the address bar (${size}${overBudget}).`);
+  }
+}
+
+function exportGraphImage(transparent: boolean): void {
+  try {
+    downloadHref(
+      `${safeName(profileState.name)}-eq.png`,
+      graph.toPng({ transparent, scale: 2 }),
+    );
+    setStatus(
+      transparent
+        ? 'Exported the graph as a PNG with a transparent background.'
+        : 'Exported the graph as a PNG.',
+    );
+  } catch (error) {
+    setStatus(`Could not export the graph: ${messageOf(error)}`);
+  }
+}
+
+/** Load a curve carried in the URL fragment without touching the library. */
+async function openShareLink(): Promise<void> {
+  const payload = readShareHash(location.hash);
+  if (!payload || payload === lastSharePayload) return;
+  lastSharePayload = payload;
+
+  let profile: Profile;
+  try {
+    profile = await decodeShare(payload);
+  } catch (error) {
+    // A damaged link should not fail again on every reload.
+    history.replaceState(null, '', `${location.pathname}${location.search}`);
+    setStatus(`Could not open that share link: ${messageOf(error)}`);
+    return;
+  }
+
+  const before = cloneBands(state.bands);
+  profilePanel.hideNotice();
+  state.bands = cloneBands(profile.bands);
+  applyProfileContext(profile);
+  state.preampOverride = profile.preamp;
+  profileState.id = null;
+  profileState.name = profile.name;
+  profileState.device = { ...profile.device };
+  profileState.dirty = true;
+
+  applyBands();
+  recordHistory(before);
+  refreshPanel();
+  selectBand(null);
+
+  const model = profile.device.model.trim();
+  setStatus(
+    `Opened shared curve “${profile.name}”${model ? ` for ${model}` : ''} — Save it to keep it.`,
+  );
+}
+
+function downloadHref(name: string, href: string): void {
+  const link = document.createElement('a');
+  link.href = href;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+}
+
 function download(name: string, text: string, type: string): void {
   const url = URL.createObjectURL(new Blob([text], { type }));
   const link = document.createElement('a');
@@ -901,6 +993,8 @@ const profilePanel = new ProfilePanel(profilePanelEl, {
   onExportText: exportText,
   onExportJson: exportJson,
   onCopy: () => void copyText(),
+  onShare: () => void copyShareLink(),
+  onExportImage: exportGraphImage,
 });
 
 const measurePanel = new MeasurePanel(measurePanelEl, {
@@ -1156,6 +1250,10 @@ window.addEventListener('drop', (event) => {
   else void handleFile(file, true);
 });
 
+// Pasting a share link into the address bar only changes the fragment, so the
+// page is not reloaded; open it anyway.
+window.addEventListener('hashchange', () => void openShareLink());
+
 window.addEventListener('keydown', (event) => {
   if (event.defaultPrevented) return;
 
@@ -1232,27 +1330,32 @@ updateHistoryButtons();
 refreshPanel();
 void refreshProfiles();
 
-if (!engine.supported) {
-  // Web Audio is missing (some embedded/headless builds). The app still designs
-  // and exports curves, so boot normally and only turn playback off.
-  for (const button of [playBtn, pinkBtn, sweepBtn]) {
-    button.disabled = true;
-    button.title = NEEDS_WEB_AUDIO;
-  }
-  setStatus(NEEDS_WEB_AUDIO);
-} else {
-  engine
-    .init()
-    .then(() => {
+async function start(): Promise<void> {
+  if (!engine.supported) {
+    // Web Audio is missing (some embedded/headless builds). The app still
+    // designs and exports curves, so boot normally and only turn playback off.
+    for (const button of [playBtn, pinkBtn, sweepBtn]) {
+      button.disabled = true;
+      button.title = NEEDS_WEB_AUDIO;
+    }
+    setStatus(NEEDS_WEB_AUDIO);
+  } else {
+    try {
+      await engine.init();
       applyBands();
       setStatus('Ready — load a file or try pink noise.');
-    })
-    .catch((error: unknown) => {
+    } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       console.error(error);
       setStatus(`Audio engine failed to start: ${message}`);
-    });
+    }
+  }
+
+  // A shared link is an explicit request, so it wins over the ready message.
+  await openShareLink();
 }
+
+void start();
 
 let lastMatch = 0;
 let lastLimiter = '';
@@ -1305,16 +1408,20 @@ if (import.meta.env.DEV) {
     measurePanel,
     dsp: { biquad, magnitudeDb, combinedResponseDb, autoPreampDb, logSpace },
     formats: { parseParametricEq, exportParametricEq, parseProfilesJson, exportProfilesJson },
+    share: { decodeShare, readShareHash, shareUrl },
     fit: { fitBands },
     measure: { parseMeasurementCsv, measurementCurve, valueAt },
     target: { targetCurve },
     profileState,
+    buildProfile,
     profiles: () => profiles,
     saveProfile,
     loadProfile,
     importText,
     importJson,
     exportText,
+    exportGraphImage,
+    openShareLink,
     runFit,
     loadMeasurementFile,
     loadCustomTarget,
