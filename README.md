@@ -69,26 +69,27 @@ Everything below the top line runs inside one browser tab. There is no server in
 because there is no server.
 
 ```mermaid
-flowchart TB
+flowchart LR
     subgraph TAB["Browser tab — audio and profiles stay on your device"]
-        UI["UI layer<br/>graph · bands · measure · profile"]
-        STATE["State<br/>bands · preamp · device key · target"]
+        direction LR
         DSP["DSP core<br/>RBJ biquads · auto-preamp · fit solver"]
         WORKLET["AudioWorklet<br/>10-biquad cascade + true-peak limiter"]
+        UI["UI layer<br/>graph · bands · measure · profile"]
+        STATE["State<br/>bands · preamp · device key · target"]
         DB[("IndexedDB<br/>profile library")]
+        FILES["Export<br/>ParametricEQ.txt · JSON<br/>share link · PNG"]
+        DSP -->|response curve| UI
+        DSP -->|coefficients| WORKLET
         UI <--> STATE
         STATE <--> DB
-        DSP --> STATE
-        DSP -->|"coefficients: one source of truth"| WORKLET
-        DSP -->|response curve| UI
+        STATE --> FILES
     end
-
     IN["Audio file · pink noise · sweep"] --> WORKLET
     WORKLET --> OUT(["Headphones or speakers"])
-    STATE --> FILES["Export<br/>ParametricEQ.txt · JSON · share link · PNG"]
 ```
 
 - **UI layer** — the canvas graph, band cards, and the Measure/Profile panels.
+- **State** — bands, preamp, device key, and target: one source of truth the rest reads from.
 - **DSP core** — builds biquad coefficients, computes the response, and runs the auto-fit.
 - **AudioWorklet** — applies the cascade sample by sample on the audio thread, then the limiter.
 - **IndexedDB** — stores profiles locally; nothing is uploaded.
@@ -97,16 +98,18 @@ flowchart TB
 ### The audio chain
 
 ```mermaid
-flowchart LR
-    SRC["Source<br/>file · pink noise · sweep"] --> IN["Input"]
-    IN --> PRE["Preamp<br/>automatic headroom"]
+flowchart TB
+    SRC["Source · input<br/>file · pink noise · sweep"]
+    SRC --> PRE["Preamp<br/>automatic headroom"]
     PRE --> CASCADE["Worklet cascade<br/>10 biquads per channel"]
-    CASCADE --> WET["Wet level"] --> EQG["EQ gain"]
-    IN -->|bypass path| DRY["Dry level"] --> TRIM["RMS-matched trim"] --> DRYG["Dry gain"]
+    CASCADE --> EQG["EQ gain"]
+    SRC -->|bypass path| TRIM["RMS-matched trim"]
+    TRIM --> DRYG["Dry gain"]
     EQG --> MIX["Mix"]
     DRYG --> MIX
     MIX --> LIM["Lookahead limiter<br/>-0.3 dBTP, 5 ms"]
-    LIM --> METER["Peak meter"] --> OUT(["Output"])
+    LIM --> METER["Peak meter"]
+    METER --> OUT(["Output"])
 ```
 
 Bypass crossfades the wet and dry paths instead of tearing the chain down, so A/B switching is
