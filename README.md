@@ -253,16 +253,21 @@ There is no server, database, or environment variable, and the build uses a rela
 (`base: './'`) with scope-relative service-worker URLs, so it runs at a domain root or under a
 subpath without changes.
 
-**GitHub Pages.** `.github/workflows/deploy.yml` builds and publishes `dist/` on every push to
-`main`. Enable it once under **Settings → Pages → Build and deployment → Source: GitHub
-Actions**; the site then lands at `https://<user>.github.io/Timbre/`.
+`vercel.json` pins the build (`npm ci`, `npm run build`, output `dist`) and sets the cache
+headers that matter for a PWA: hashed assets are immutable for a year, while `sw.js`
+revalidates on every load so a new deploy is picked up.
 
-**Cloudflare Pages, Netlify, or Vercel.** Point the project at this repo, set the build command
-to `npm run build`, and set the output directory to `dist` (Vercel detects Vite on its own). No
-other configuration.
+**From the dashboard (recommended).** Import this repo at
+[vercel.com/new](https://vercel.com/new). Vercel reads `vercel.json`, so the defaults are
+already correct — no environment variables are needed. Every push to `main` then deploys to
+production, and pull requests get preview URLs.
 
-HTTPS is required for the service worker and the install prompt, and every host above provides
-it. Because audio and profiles stay in the browser, the host only ever serves files.
+**From the CLI.** `npx vercel` links the project and uploads a preview; `npx vercel --prod`
+promotes it.
+
+HTTPS is required for the service worker and the install prompt, and Vercel provides it.
+Because audio and profiles stay in the browser, the host only ever serves files. The Hobby plan
+covers personal, non-commercial projects; commercial use needs Pro.
 
 ## Credits
 
