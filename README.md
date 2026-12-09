@@ -193,16 +193,18 @@ per-channel routing, shelf slopes, and the measurement/target context. Share lin
 
 ## 🌐 Browser support
 
-`scripts/cross-browser.mjs` drives a production build in Chromium, Firefox, and WebKit. It
+`scripts/cross-browser.mjs` drives the live deployment in Chromium, Firefox, and WebKit. It
 checks what unit tests cannot: that the UI renders, canvas keyboard editing works, the service
 worker serves the app with the network off, a share link round-trips a curve, the graph
 downloads as a PNG, and the `AudioWorklet` cascade and limiter actually render audio.
 
+Latest run against <https://timbre-chi.vercel.app/> (service worker cache `timbre-1i9oucg`):
+
 | Engine | UI + a11y | Keyboard | Share link | Graph PNG | Offline reload | Worklet render |
 |---|---|---|---|---|---|---|
-| Chromium 158 | pass | pass | pass — 236 chars | pass — 1.2 MB | pass | pass — 6 dB boost, peak −0.39 dBFS |
-| Firefox 159 (Gecko) | pass | pass | pass — 237 chars | pass — 209 KB | pass | pass — 6 dB boost, peak −0.39 dBFS |
-| WebKit 27.2 (Safari engine) | pass | pass | pass — 237 chars | pass — 144 KB | pass | not reachable in this build |
+| Chromium 158 | pass | pass | pass — 244 chars | pass — 1.2 MB | pass | pass — 6 dB boost, peak −0.39 dBFS |
+| Firefox 159 (Gecko) | pass | pass | pass — 245 chars | pass — 209 KB | pass | pass — 6 dB boost, peak −0.39 dBFS |
+| WebKit 27.2 (Safari engine) | pass | pass | pass — 245 chars | pass — 144 KB | pass | not reachable in this build |
 
 Playwright's Windows WebKit build ships without Web Audio, so audio cannot be driven there. A
 manual Safari-on-macOS pass is still worth doing. When a browser exposes no `AudioContext`,
