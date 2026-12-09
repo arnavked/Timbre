@@ -12,6 +12,7 @@
 ![PWA](https://img.shields.io/badge/PWA-offline--ready-5a0fc8)
 ![Lighthouse](https://img.shields.io/badge/Lighthouse%20a11y-100-2ea043)
 ![Browsers](https://img.shields.io/badge/tested-Chromium%20%7C%20Firefox%20%7C%20WebKit-1f6feb)
+![License](https://img.shields.io/badge/license-MIT-2ea043)
 
 <img src="docs/screenshots/timbre-bands.png" alt="Timbre showing a 10-band correction curve fitted to a Sennheiser HD 600 measurement, with the editable band list on the right." width="100%">
 
@@ -338,6 +339,11 @@ TIMBRE_URL=https://timbre-chi.vercel.app/ node scripts/cross-browser.mjs
 `cross-browser.mjs` reads the local `dist/assets/` for the worklet filename, so run
 `npm run build` first. Set `CHROME_CHANNEL=chrome` to use an installed Chrome instead of
 Playwright's bundled Chromium. Neither script adds Playwright to the project dependencies.
+
+## 📄 License
+
+MIT — see [`LICENSE`](./LICENSE). The bundled AutoEQ target data and demo measurement keep their
+upstream attribution; see Credits.
 
 ## 🙏 Credits
 
