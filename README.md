@@ -246,6 +246,24 @@ node scripts/screenshots.mjs   # writes docs/screenshots/
 [Browser support](#browser-support) for the setup. Neither script adds Playwright to the
 project dependencies.
 
+### Deploying
+
+The app is a static bundle: `npm run build` writes `dist/`, and that is the whole deployment.
+There is no server, database, or environment variable, and the build uses a relative base
+(`base: './'`) with scope-relative service-worker URLs, so it runs at a domain root or under a
+subpath without changes.
+
+**GitHub Pages.** `.github/workflows/deploy.yml` builds and publishes `dist/` on every push to
+`main`. Enable it once under **Settings → Pages → Build and deployment → Source: GitHub
+Actions**; the site then lands at `https://<user>.github.io/Timbre/`.
+
+**Cloudflare Pages, Netlify, or Vercel.** Point the project at this repo, set the build command
+to `npm run build`, and set the output directory to `dist` (Vercel detects Vite on its own). No
+other configuration.
+
+HTTPS is required for the service worker and the install prompt, and every host above provides
+it. Because audio and profiles stay in the browser, the host only ever serves files.
+
 ## Credits
 
 Built-in target curves are sampled from [AutoEQ](https://github.com/jaakkopasanen/AutoEq)
