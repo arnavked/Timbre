@@ -88,6 +88,10 @@ flowchart TB
     end
     IN --> WORKLET
     WORKLET --> OUT(["Headphones or speakers"])
+    %% Invisible spacer: keeps GitHub's viewer controls off the output node.
+    OUT ~~~ PAD["...................."]
+    classDef ghost fill:transparent,stroke:transparent,color:transparent;
+    class PAD ghost;
 ```
 
 - **UI layer** — the canvas graph, band cards, and the Measure/Profile panels.
