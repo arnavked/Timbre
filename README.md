@@ -2,7 +2,9 @@
 
 # Timbre
 
-**Design a headphone correction curve in your browser, hear it live, and export a profile the EQ you already run can load. Measurement in, `ParametricEQ.txt` out — no install, no account, no upload.**
+**Measure your headphones. Fit a correction. Hear it live. Export it to the EQ you already use.**
+
+[![Open Timbre](https://img.shields.io/badge/Open_Timbre-timbre--chi.vercel.app-e8b44a?style=for-the-badge&logo=vercel&logoColor=white)](https://timbre-chi.vercel.app/)
 
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178c6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Vite](https://img.shields.io/badge/Vite-6-646cff?logo=vite&logoColor=white)](https://vite.dev/)
@@ -11,89 +13,164 @@
 ![Lighthouse](https://img.shields.io/badge/Lighthouse%20a11y-100-2ea043)
 ![Browsers](https://img.shields.io/badge/tested-Chromium%20%7C%20Firefox%20%7C%20WebKit-1f6feb)
 
-[Why](#why-timbre) · [Features](#what-it-does) · [Quick start](#quick-start) · [Formats](#import-and-export) · [How it works](#how-it-works)
-
 <img src="docs/screenshots/timbre-bands.png" alt="Timbre showing a 10-band correction curve fitted to a Sennheiser HD 600 measurement, with the editable band list on the right." width="100%">
+
+<sub>Real session: a Sennheiser HD 600 measurement fitted to the Harman target, 3.99 dB RMS → 0.75 dB.</sub>
 
 </div>
 
 ---
 
-## Why Timbre?
+## 🎯 Why Timbre?
 
-Headphones are not flat, and the correction that makes one sound right is a curve, not a
-preset. AutoEQ publishes thousands of them, but actually using one usually means installing a
-system-wide equalizer, trusting a black-box preset, or staying inside one vendor's app.
+Your headphones are not flat. The correction that makes them sound right is a **curve**, and
+building one usually means installing a system-wide equalizer, trusting a black-box preset, or
+staying inside one vendor's app.
 
-Timbre is the missing middle: a measurement-first workbench that runs entirely in a browser
-tab. It shows you the measurement, the target, and the correction side by side, lets you edit
-every band, and hands the finished curve to the tool that actually processes audio.
+Timbre is the missing middle. It is a browser workbench that shows you the measurement, the
+target, and the correction side by side, lets you edit every band, plays the result live, and
+hands the finished curve to the tool that actually processes audio.
 
-- **Measurement-first.** Import a `freq, dB` capture from Squig.link, REW, or AutoEQ, overlay
-  a target, and fit a correction in one click — then keep editing the result like any other
-  curve.
-- **Transparent solver.** The auto-fit is deterministic coordinate descent, not a neural net.
-  You set the band count, gain and Q limits, and the fit window; every band it produces is a
-  normal, editable peaking filter.
-- **Format-faithful export.** The same coefficients feed the graph, the live preview, and the
-  exported `ParametricEQ.txt`, so what you hear is what Equalizer APO, Peace, or Wavelet will
-  load. Shelves export RBJ slope as the Q those tools expect.
-- **Zero install, zero upload.** Profiles live in IndexedDB. Audio is processed in an
-  `AudioWorklet` on your machine. There are no accounts, no telemetry, and no server.
+- 🎧 **Measurement-first.** Start from a real capture, not a guess.
+- 🧮 **Transparent solver.** A deterministic fit you can inspect, tweak, and undo — not a black box.
+- 📦 **Format-faithful export.** The graph, the preview, and the exported profile use the same coefficients.
+- 🔒 **No install, no account, no upload.** Audio and profiles never leave your device.
 
 > **Timbre is not a system-wide equalizer.** A browser can only process audio it owns. Timbre
-> is a *design and preview* tool plus a *profile compiler*; the handoff is the product.
+> designs, previews, and compiles the curve; applying it system-wide is the handoff.
 
-## What it does
+## 🧭 How it works
 
-### Design and audition
+Three ideas explain the whole app:
 
-Ten parametric bands (peak, low/high shelf, low/high pass, notch), per-band left/right/stereo
-routing, and a drag-to-edit response graph. Play a local file, pink noise, or a sweep, then A/B
-against a gain-matched bypass. Automatic preamp offsets your largest boost; a lookahead limiter
-holds the master at −0.3 dBTP so inter-sample peaks cannot clip.
+1. **A curve is a stack of bands.** Each band is a filter with a frequency, a gain, and a Q.
+2. **The target defines "right."** The gap between your measurement and the target is the correction.
+3. **One set of coefficients runs everything.** The graph, the live preview, and the export share one implementation.
 
-### Measure, target, and fit
+### The loop
+
+```mermaid
+flowchart LR
+    M["🎧 Headphone measurement<br/>CSV: frequency, dB"] --> R{"Residual<br/>measured + EQ - target"}
+    T["🎯 Target curve<br/>Harman, flat, or custom"] --> R
+    R --> S["🧮 Auto-fit solver<br/>4-10 peaking bands"]
+    S --> C["🎛️ Editable curve<br/>frequency · gain · Q · routing"]
+    C --> P["🔊 Live preview<br/>AudioWorklet + limiter"]
+    P -.->|tweak a band| C
+    C --> E["📦 Export<br/>ParametricEQ.txt · JSON<br/>share link · PNG"]
+```
+
+Import a measurement, pick a target, and the solver proposes a correction. Nothing is locked:
+drag a node, change a Q, add a shelf, then listen again. When it sounds right, export it.
+
+### Inside the tab
+
+Everything below the top line runs inside one browser tab. There is no server in this diagram,
+because there is no server.
+
+```mermaid
+flowchart TB
+    subgraph TAB["Browser tab — audio and profiles stay on your device"]
+        UI["UI layer<br/>graph · bands · measure · profile"]
+        STATE["State<br/>bands · preamp · device key · target"]
+        DSP["DSP core<br/>RBJ biquads · auto-preamp · fit solver"]
+        WORKLET["AudioWorklet<br/>10-biquad cascade + true-peak limiter"]
+        DB[("IndexedDB<br/>profile library")]
+        UI <--> STATE
+        STATE <--> DB
+        DSP --> STATE
+        DSP -->|"coefficients: one source of truth"| WORKLET
+        DSP -->|response curve| UI
+    end
+
+    IN["Audio file · pink noise · sweep"] --> WORKLET
+    WORKLET --> OUT(["Headphones or speakers"])
+    STATE --> FILES["Export<br/>ParametricEQ.txt · JSON · share link · PNG"]
+```
+
+- **UI layer** — the canvas graph, band cards, and the Measure/Profile panels.
+- **DSP core** — builds biquad coefficients, computes the response, and runs the auto-fit.
+- **AudioWorklet** — applies the cascade sample by sample on the audio thread, then the limiter.
+- **IndexedDB** — stores profiles locally; nothing is uploaded.
+- **Export** — serializes the same state to text, JSON, a URL fragment, or a PNG.
+
+### The audio chain
+
+```mermaid
+flowchart LR
+    SRC["Source<br/>file · pink noise · sweep"] --> IN["Input"]
+    IN --> PRE["Preamp<br/>automatic headroom"]
+    PRE --> CASCADE["Worklet cascade<br/>10 biquads per channel"]
+    CASCADE --> WET["Wet level"] --> EQG["EQ gain"]
+    IN -->|bypass path| DRY["Dry level"] --> TRIM["RMS-matched trim"] --> DRYG["Dry gain"]
+    EQG --> MIX["Mix"]
+    DRYG --> MIX
+    MIX --> LIM["Lookahead limiter<br/>-0.3 dBTP, 5 ms"]
+    LIM --> METER["Peak meter"] --> OUT(["Output"])
+```
+
+Bypass crossfades the wet and dry paths instead of tearing the chain down, so A/B switching is
+click-free. The dry path is trimmed to match the wet level, so you compare tone, not loudness.
+The limiter sits after the mix, which means it protects both paths, and the meter reads what
+actually reaches the device.
+
+## 🎛️ What you can do
+
+### Measure, fit, and refine
 
 <img src="docs/screenshots/timbre-measure.png" alt="The Measure tab: an HD 600 measurement and Harman target overlaid on the fitted EQ, with auto-fit controls and a before/after residual readout." width="100%">
 
-Import a measurement and normalise it to 1 kHz, 500 Hz, a 200–2 kHz mean, or a custom
-reference. Choose a built-in target (Harman over-ear 2018, Harman in-ear 2019, diffuse field),
-flat, none, or your own CSV, then shape it with tilt, bass, treble, and ear-gain offsets.
-Auto-fit places 4–10 peaking bands in under 150 ms; on the bundled HD 600 data it takes a
-3.99 dB RMS residual down to 0.75 dB. A live residual strip shows what is left.
+Load a `freq, dB` capture from Squig.link, REW, or AutoEQ. Normalise it to 1 kHz, 500 Hz, a
+200–2 kHz mean, or a custom reference. Choose a built-in target (Harman over-ear 2018, Harman
+in-ear 2019, diffuse field), flat, none, or your own CSV, then shape it with tilt, bass, treble,
+and ear-gain offsets. Auto-fit places 4–10 peaking bands in under 150 ms, and a live residual
+strip shows what is left.
+
+### Design and audition
+
+Ten bands — peak, low/high shelf, low/high pass, notch — with per-band left/right/stereo
+routing. Drag nodes on the graph or focus it and use the arrow keys. Play a local file, pink
+noise, or a sweep, then A/B against the gain-matched bypass. The preamp offsets your largest
+boost automatically, and a true-peak limiter keeps the output under −0.3 dBTP.
 
 ### Save, export, and share
 
 <img src="docs/screenshots/timbre-profile.png" alt="The Profile tab: device key, profile library, ParametricEQ.txt and JSON import/export, and the Share section with Copy link and Graph PNG." width="100%">
 
-Every profile carries a device key — model, connection, codec, and ANC state — so you can keep
-a wired and a Bluetooth curve side by side and get a non-blocking warning when they do not
-match. Export `ParametricEQ.txt` for the tool that runs your EQ, or back up the whole library as
-lossless JSON. Copy a share link that carries the curve in the URL fragment (about 240
-characters for 10 bands), or download the response graph as a 2× PNG with an optional
-transparent background.
+Profiles carry a device key — model, connection, codec, and ANC state — so a wired curve and a
+Bluetooth curve can live side by side. Export `ParametricEQ.txt` for the tool that runs your EQ,
+back up the library as lossless JSON, copy a share link that carries the curve in the URL
+fragment (about 240 characters), or download the graph as a 2× PNG with an optional transparent
+background.
 
-## Quick start
+| You want to… | Use | What it keeps |
+|---|---|---|
+| Apply the curve in Equalizer APO, Peace, or Wavelet | `ParametricEQ.txt` | Enabled bands + preamp |
+| Keep everything, including disabled bands and routing | Profile JSON | The whole library, lossless |
+| Send the curve to someone | Share link | Curve, device key, target, shaping |
+| Put the graph in a review or notes | Graph PNG | The current view at 2× |
+
+## 🚀 Try it
+
+**[Open Timbre →](https://timbre-chi.vercel.app/)**
+
+No install, no sign-up. It runs entirely in the tab. Headphones recommended, since the preview
+only processes audio the page owns.
+
+### Run it locally
 
 ```bash
 npm install
-npm run dev
+npm run dev      # Vite prints the local URL
+npm run build    # typecheck + production build
+npm run preview  # serve dist/
 ```
 
-Then open <http://localhost:5173>.
+The production build registers a service worker and keeps working offline after the first load.
+Serve it from a real origin (not `file://`) for the service worker and install prompt to be
+available.
 
-```bash
-npm run build      # typecheck + production build
-npm run preview    # serve dist/ and exercise the service worker
-npm run typecheck  # types only
-```
-
-The production build registers a service worker on first load, so it keeps working after a
-reload with the network off. Serve it from a real origin (not `file://`) for the service worker
-and install prompt to be available.
-
-## Import and export
+## 📦 Import and export
 
 | Direction | Format | What travels |
 |---|---|---|
@@ -110,9 +187,9 @@ and install prompt to be available.
 per-channel routing, shelf slopes, and the measurement/target context. Share links stay under
 2 KB by omitting the measurement and any custom target CSV.
 
-## Browser support
+## 🌐 Browser support
 
-`scripts/cross-browser.mjs` drives the production build in Chromium, Firefox, and WebKit and
+`scripts/cross-browser.mjs` drives a production build in Chromium, Firefox, and WebKit. It
 checks what unit tests cannot: that the UI renders, canvas keyboard editing works, the service
 worker serves the app with the network off, a share link round-trips a curve, the graph
 downloads as a PNG, and the `AudioWorklet` cascade and limiter actually render audio.
@@ -125,23 +202,24 @@ downloads as a PNG, and the `AudioWorklet` cascade and limiter actually render a
 
 Playwright's Windows WebKit build ships without Web Audio, so audio cannot be driven there. A
 manual Safari-on-macOS pass is still worth doing. When a browser exposes no `AudioContext`,
-Timbre boots with playback disabled and says so, rather than failing to render — curve design
-and export keep working.
+Timbre boots with playback disabled and says so — curve design and export keep working.
 
-## Accessibility and offline
+## ♿ Accessibility and offline
 
 - Lighthouse accessibility is **100** on the production build.
 - Skip link, labelled landmarks, visible focus, and `prefers-reduced-motion` support.
-- The canvas is a labelled `application` with a screen-reader description; the peak meter
-  exposes its value as text.
+- The canvas is a labelled `application` with a screen-reader description; the peak meter and
+  limiter expose their state as text.
 - Focus the graph and use the arrow keys to nudge frequency and gain (`Shift` for fine steps),
   `[`/`]` for Q, and `Delete` to disable a band. Globally, `Space` plays/pauses, `B` bypasses,
   `A` adds a band, `E` exports, `1`–`9` select a band, and `Esc` clears the selection.
-- Installing the PWA precaches the shell, icons, and hashed assets. A new deploy installs a
-  fresh cache and deletes the old one; registration is production-only and never blocks
-  startup.
+- The PWA precaches the shell, icons, and hashed assets. A new deploy installs a fresh cache and
+  drops the old one; registration is production-only and never blocks startup.
 
-## How it works
+## 🏗️ Project layout
+
+<details>
+<summary><b>Source tree</b></summary>
 
 ```
 index.html
@@ -177,19 +255,7 @@ src/
     profilePanel.ts      profile library and import/export UI
 ```
 
-Signal flow:
-
-```
-input ──► preamp ──► worklet cascade (10 biquads, L/R) ──► eqGain ──┐
-  └──────────────────────────────────────────► dryTrim ──► dryGain ──┴──► outGain
-                                                                           │
-                    destination ◄── masterAnalyser ◄── lookahead limiter ◄─┘
-```
-
-Bypass crossfades `eqGain` against `dryGain` rather than tearing the chain down, so A/B
-switching is click-free. `dryTrim` follows the RMS ratio of the two paths, which keeps the
-comparison honest while audio plays. The limiter sits after the mix, so it protects both the EQ
-and bypass paths, and the peak meter reads what actually reaches the device.
+</details>
 
 Coefficients are computed once on the main thread and posted to the worklet, so the graph, the
 preview, and the export share one implementation. Each config change crossfades the old cascade
@@ -202,22 +268,22 @@ the cache name is derived from that file list, so a deploy installs a fresh cach
 the old one. Navigations are network-first with a cached-shell fallback; assets are
 cache-first.
 
-## Known gaps
+## ⚠️ Known limits
 
 - The auto-fit solver places peaking bands only; shelves are still a manual choice.
-- Targets are sampled on a 12-points-per-octave grid, so extremely narrow features are
-  smoothed to that resolution (measured error stays under 0.1 dB).
+- Targets are sampled on a 12-points-per-octave grid, so extremely narrow features are smoothed
+  to that resolution (measured error stays under 0.1 dB).
 - The limiter adds 5 ms of latency to every path. That is inaudible for EQ preview but worth
   knowing if you route the output into a recording.
 - Playwright's Windows WebKit build has no Web Audio, so audio is verified only in Chromium and
   Firefox. Everything else in WebKit is exercised.
-- `ParametricEQ.txt` cannot represent disabled bands, per-channel routing, or shelf slopes;
-  use JSON when those matter.
+- `ParametricEQ.txt` cannot represent disabled bands, per-channel routing, or shelf slopes; use
+  JSON when those matter.
 - Share links omit the measurement and custom target CSVs to stay under 2 KB, so a recipient
   sees the finished curve without the overlays that produced it.
 - Desktop-first. Mobile works, but the layout is tighter.
 
-## Roadmap
+## 🗺️ Roadmap
 
 | Milestone | Scope |
 |---|---|
@@ -231,45 +297,43 @@ cache-first.
 
 See [`PRD.md`](./PRD.md) for the full requirements.
 
-## Development
-
-The README screenshots are generated from a real session, not mocked. With the dev server
-running:
-
-```bash
-npm i --no-save playwright
-npx playwright install chromium
-node scripts/screenshots.mjs   # writes docs/screenshots/
-```
-
-`node scripts/cross-browser.mjs` runs the cross-engine suite against `dist/`; see
-[Browser support](#browser-support) for the setup. Neither script adds Playwright to the
-project dependencies.
+## 🛠️ Development
 
 ### Deploying
 
 The app is a static bundle: `npm run build` writes `dist/`, and that is the whole deployment.
-There is no server, database, or environment variable, and the build uses a relative base
-(`base: './'`) with scope-relative service-worker URLs, so it runs at a domain root or under a
-subpath without changes.
+There is no server, database, or environment variable. `vercel.json` pins the build (`npm ci`,
+`npm run build`, output `dist`) and sets the cache headers a PWA needs: hashed assets are
+immutable for a year, while `sw.js` revalidates on every load so a new deploy is picked up.
 
-`vercel.json` pins the build (`npm ci`, `npm run build`, output `dist`) and sets the cache
-headers that matter for a PWA: hashed assets are immutable for a year, while `sw.js`
-revalidates on every load so a new deploy is picked up.
+Import the repo at [vercel.com/new](https://vercel.com/new) and Vercel reads `vercel.json`; every
+push to `main` deploys to production, and pull requests get preview URLs. The Hobby plan covers
+personal, non-commercial projects.
 
-**From the dashboard (recommended).** Import this repo at
-[vercel.com/new](https://vercel.com/new). Vercel reads `vercel.json`, so the defaults are
-already correct — no environment variables are needed. Every push to `main` then deploys to
-production, and pull requests get preview URLs.
+### Screenshots and cross-engine checks
 
-**From the CLI.** `npx vercel` links the project and uploads a preview; `npx vercel --prod`
-promotes it.
+The README images come from a real session, not a mock. Install Playwright on demand:
 
-HTTPS is required for the service worker and the install prompt, and Vercel provides it.
-Because audio and profiles stay in the browser, the host only ever serves files. The Hobby plan
-covers personal, non-commercial projects; commercial use needs Pro.
+```bash
+npm i --no-save playwright
+npx playwright install chromium webkit firefox
+```
 
-## Credits
+Then run either script against the live deployment:
+
+```bash
+# Regenerate docs/screenshots/ from the deployed app
+APP_URL=https://timbre-chi.vercel.app/ node scripts/screenshots.mjs
+
+# Drive Chromium, Firefox, and WebKit against the deployed app
+TIMBRE_URL=https://timbre-chi.vercel.app/ node scripts/cross-browser.mjs
+```
+
+`cross-browser.mjs` reads the local `dist/assets/` for the worklet filename, so run
+`npm run build` first. Set `CHROME_CHANNEL=chrome` to use an installed Chrome instead of
+Playwright's bundled Chromium. Neither script adds Playwright to the project dependencies.
+
+## 🙏 Credits
 
 Built-in target curves are sampled from [AutoEQ](https://github.com/jaakkopasanen/AutoEq)
 (MIT), which also redistributes the [oratory1990](https://www.reddit.com/r/oratory1990/)
