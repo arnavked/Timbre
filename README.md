@@ -69,22 +69,23 @@ Everything below the top line runs inside one browser tab. There is no server in
 because there is no server.
 
 ```mermaid
-flowchart LR
+flowchart TB
+    IN["Audio file · pink noise · sweep"]
     subgraph TAB["Browser tab — audio and profiles stay on your device"]
         direction LR
-        DSP["DSP core<br/>RBJ biquads · auto-preamp · fit solver"]
-        WORKLET["AudioWorklet<br/>10-biquad cascade + true-peak limiter"]
-        UI["UI layer<br/>graph · bands · measure · profile"]
-        STATE["State<br/>bands · preamp · device key · target"]
-        DB[("IndexedDB<br/>profile library")]
-        FILES["Export<br/>ParametricEQ.txt · JSON<br/>share link · PNG"]
+        DSP["DSP core<br/>biquads · preamp · solver"]
+        WORKLET["AudioWorklet<br/>cascade + limiter"]
+        UI["UI layer<br/>graph · bands · panels"]
+        STATE["State<br/>bands · preamp · target"]
+        DB[("IndexedDB<br/>profiles")]
+        FILES["Export<br/>txt · JSON · link · PNG"]
         DSP -->|response curve| UI
         DSP -->|coefficients| WORKLET
         UI <--> STATE
         STATE <--> DB
         STATE --> FILES
     end
-    IN["Audio file · pink noise · sweep"] --> WORKLET
+    IN --> WORKLET
     WORKLET --> OUT(["Headphones or speakers"])
 ```
 
