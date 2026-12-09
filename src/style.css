@@ -530,6 +530,11 @@ select {
   min-width: 0;
 }
 
+/* `.field` sets display, which would otherwise override the hidden attribute. */
+.field[hidden] {
+  display: none;
+}
+
 .field > span {
   font-size: 10px;
   letter-spacing: 0.06em;
