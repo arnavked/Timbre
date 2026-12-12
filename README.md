@@ -59,8 +59,8 @@ flowchart LR
     C --> P["🔊 Live preview<br/>AudioWorklet + limiter"]
     P -.->|tweak a band| C
     C --> E["📦 Export<br/>ParametricEQ.txt · JSON<br/>share link · PNG"]
-    %% Invisible spacer: keeps GitHub's viewer controls off the export node.
-    E ~~~ PAD["...................."]
+    %% Invisible spacer: keeps GitHub's viewer controls off the rightmost node.
+    P ~~~ PAD["...................."]
     classDef ghost fill:transparent,stroke:transparent,color:transparent;
     class PAD ghost;
 ```
