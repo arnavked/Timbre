@@ -59,6 +59,10 @@ flowchart LR
     C --> P["🔊 Live preview<br/>AudioWorklet + limiter"]
     P -.->|tweak a band| C
     C --> E["📦 Export<br/>ParametricEQ.txt · JSON<br/>share link · PNG"]
+    %% Invisible spacer: keeps GitHub's viewer controls off the export node.
+    E ~~~ PAD["...................."]
+    classDef ghost fill:transparent,stroke:transparent,color:transparent;
+    class PAD ghost;
 ```
 
 Import a measurement, pick a target, and the solver proposes a correction. Nothing is locked:
